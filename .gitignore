@@ -1,0 +1,15 @@
+# Build artifacts
+/bin/
+/url-shortener-linkanalytics
+
+# Env files (local secrets, e.g. DATABASE_URL)
+.env
+.env.*
+
+# Editor/OS
+.DS_Store
+.idea/
+.vscode/
+
+# Claude Code local settings
+.claude/
