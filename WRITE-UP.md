@@ -31,16 +31,13 @@ forced an unneeded toolchain download for a grader.
 ## 3. Biggest trade-offs
 
 **Base62(sequence) vs. random codes vs. hashing.** A dedicated Postgres `SEQUENCE`, base62-encoded
-on read. Random codes need a collision check and retry loop that gets costlier as the table fills;
-a truncated MD5/SHA hash is deterministic but reintroduces collision risk through truncation. A DB
-sequence never repeats a value by construction, so "why won't it collide" has a provable answer,
-not a probabilistic one.
+on read, over random codes (needs a collision-retry loop that gets costlier as the table fills) or
+a truncated hash (reintroduces collision risk). Full reasoning in "Why Base62?" below.
 
 **Idempotent duplicates vs. a new code every time.** Re-shortening the same URL returns the
 existing code, enforced with a partial unique index (`original_url WHERE is_custom_alias = FALSE`)
-rather than app logic, so it holds under concurrent requests — validated with a test that fires 25
-concurrent shorten calls at the same URL and asserts exactly one row results. Custom aliases are
-exempt, so a URL can have both an auto code and a separate named alias.
+rather than app logic. Custom aliases are exempt, so a URL can have both an auto code and a
+separate named alias. Concurrency behavior covered below.
 
 **Postgres over SQLite or in-memory.** In-memory fails "persist mappings" and loses everything on
 restart. SQLite would have been lighter, but the guarantees above lean on Postgres's atomic
@@ -54,3 +51,19 @@ tests against a faked `store.DBOperations` for faster, DB-free error-mapping cov
 time: a caching layer in front of hot redirects, and load-testing the horizontal-scaling story —
 the sequence-based counter is already safe across instances since atomicity lives in Postgres, not
 app memory, but that's unverified under real multi-instance load.
+
+## Anticipated questions
+
+**Why base62?** 62^6 already gives ~56 billion codes — plenty of headroom — and base62
+(0-9, a-z, A-Z) is the standard choice for URL shorteners since every character is URL-safe with
+no escaping. It beats random generation, which needs a collision check and retry loop that gets
+more expensive as the table fills, and it beats a truncated hash (MD5/SHA), which reintroduces
+collision risk through truncation. Because codes come from a Postgres `SEQUENCE` that never
+repeats a value, "why won't it collide" has a provable answer, not a probabilistic one.
+
+**What if two concurrent requests shorten the same URL?** Both attempt an insert; the partial
+unique index on `original_url` (scoped to non-alias rows) lets only the first one through. The
+second insert's `ON CONFLICT ... DO NOTHING` turns what would otherwise be a unique-constraint
+error into a silent no-op — no transaction rollback, no error surfaced — and the app then reads
+back the row that won and returns its code. Verified with a test that fires 25 concurrent shorten
+calls at the same URL: exactly one row results, every run.
