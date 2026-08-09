@@ -1,8 +1,9 @@
 CREATE TABLE IF NOT EXISTS urls (
     id              BIGINT GENERATED ALWAYS AS IDENTITY PRIMARY KEY,
     code            VARCHAR(32) NOT NULL,
-    original_url    TEXT NOT NULL,
+    original_url    TEXT NOT NULL CHECK (char_length(original_url) <= 2048),
     is_custom_alias BOOLEAN NOT NULL DEFAULT FALSE,
+    hit_count       BIGINT NOT NULL DEFAULT 0 CHECK (hit_count >= 0),
     created_at      TIMESTAMPTZ NOT NULL DEFAULT now()
 );
 
