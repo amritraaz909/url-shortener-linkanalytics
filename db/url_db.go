@@ -15,7 +15,7 @@ const pgUniqueViolation = "23505"
 
 func scanMapping(row pgx.Row) (*types.URLMapping, error) {
 	var m types.URLMapping
-	err := row.Scan(&m.ID, &m.Code, &m.OriginalURL, &m.IsCustomAlias, &m.CreatedAt)
+	err := row.Scan(&m.ID, &m.Code, &m.OriginalURL, &m.IsCustomAlias, &m.HitCount, &m.CreatedAt)
 	if err != nil {
 		if errors.Is(err, pgx.ErrNoRows) {
 			return nil, store.ErrCodeNotFound
@@ -25,9 +25,14 @@ func scanMapping(row pgx.Row) (*types.URLMapping, error) {
 	return &m, nil
 }
 
-func (d *DbParams) GetByCode(ctx context.Context, code string) (*types.URLMapping, error) {
+// IncrementHitCount is the sole read path for GET /{code}: it looks up and
+// counts a hit in one atomic statement. Postgres serializes concurrent
+// UPDATEs to the same row via a row-level lock, so hits are never lost or
+// double-counted under concurrency the way a separate SELECT + UPDATE could.
+func (d *DbParams) IncrementHitCount(ctx context.Context, code string) (*types.URLMapping, error) {
 	row := d.Pool.QueryRow(ctx,
-		`SELECT id, code, original_url, is_custom_alias, created_at FROM urls WHERE code = $1`,
+		`UPDATE urls SET hit_count = hit_count + 1 WHERE code = $1
+		 RETURNING id, code, original_url, is_custom_alias, hit_count, created_at`,
 		code,
 	)
 	return scanMapping(row)
@@ -35,7 +40,7 @@ func (d *DbParams) GetByCode(ctx context.Context, code string) (*types.URLMappin
 
 func (d *DbParams) GetAutoByOriginalURL(ctx context.Context, originalURL string) (*types.URLMapping, error) {
 	row := d.Pool.QueryRow(ctx,
-		`SELECT id, code, original_url, is_custom_alias, created_at
+		`SELECT id, code, original_url, is_custom_alias, hit_count, created_at
 		 FROM urls WHERE original_url = $1 AND is_custom_alias = FALSE`,
 		originalURL,
 	)
@@ -62,7 +67,7 @@ func (d *DbParams) InsertAuto(ctx context.Context, code, originalURL string) (*t
 		`INSERT INTO urls (code, original_url, is_custom_alias)
 		 VALUES ($1, $2, FALSE)
 		 ON CONFLICT (original_url) WHERE is_custom_alias = FALSE DO NOTHING
-		 RETURNING id, code, original_url, is_custom_alias, created_at`,
+		 RETURNING id, code, original_url, is_custom_alias, hit_count, created_at`,
 		code, originalURL,
 	)
 	mapping, err := scanMapping(row)
@@ -85,7 +90,7 @@ func (d *DbParams) InsertCustomAlias(ctx context.Context, alias, originalURL str
 	row := d.Pool.QueryRow(ctx,
 		`INSERT INTO urls (code, original_url, is_custom_alias)
 		 VALUES ($1, $2, TRUE)
-		 RETURNING id, code, original_url, is_custom_alias, created_at`,
+		 RETURNING id, code, original_url, is_custom_alias, hit_count, created_at`,
 		alias, originalURL,
 	)
 	mapping, err := scanMapping(row)

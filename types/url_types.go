@@ -21,5 +21,6 @@ type URLMapping struct {
 	Code          string
 	OriginalURL   string
 	IsCustomAlias bool
+	HitCount      int64
 	CreatedAt     time.Time
 }

@@ -53,11 +53,12 @@ func (c *CoreParams) Shorten(ctx context.Context, req types.ShortenRequest) (*ty
 	return mapping, inserted, nil
 }
 
+// Resolve looks up a code's mapping and, as a side effect, counts the hit.
 func (c *CoreParams) Resolve(ctx context.Context, code string) (*types.URLMapping, error) {
 	if code == "" {
 		return nil, store.ErrCodeNotFound
 	}
-	return c.Db.GetByCode(ctx, code)
+	return c.Db.IncrementHitCount(ctx, code)
 }
 
 // validateURL requires an absolute http(s) URL with a non-empty host. It

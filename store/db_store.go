@@ -10,9 +10,13 @@ import (
 // interface, not on pgx directly, so business logic stays testable without a
 // real database (fake/mock implementations satisfy this interface in tests).
 type DBOperations interface {
-	// GetByCode looks up a mapping by its short code (auto-generated or
-	// custom alias). Returns ErrCodeNotFound if no row matches.
-	GetByCode(ctx context.Context, code string) (*types.URLMapping, error)
+	// IncrementHitCount atomically records a hit for a short code (auto-
+	// generated or custom alias) and returns the resulting mapping, via a
+	// single UPDATE...RETURNING. This is the sole "look up by code" path, so
+	// every resolution is counted exactly once -- there is no separate
+	// read-then-write window for concurrent hits to race in. Returns
+	// ErrCodeNotFound if no row matches.
+	IncrementHitCount(ctx context.Context, code string) (*types.URLMapping, error)
 
 	// GetAutoByOriginalURL looks up an existing auto-generated (non-alias)
 	// mapping for a URL, used to make shortening idempotent. Returns
