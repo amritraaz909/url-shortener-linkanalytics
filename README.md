@@ -13,7 +13,7 @@ aliases, and basic hit-count analytics. Go + Gin + PostgreSQL (pgx).
 - 404 for unknown codes
 - `hit_count` tracked per code
 
-Design rationale for each of these lives in [DESIGN.md](DESIGN.md).
+Design rationale for each of these lives in [WRITE-UP.md](WRITE-UP.md).
 
 ## Prerequisites
 
